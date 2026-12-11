@@ -85,12 +85,12 @@ Eval (`l_d` đã chọn, 5 hành lang eval): thời gian TB 19,35 / 19,17 / 19,0
 
 ## Ghi nhận hỗ trợ
 
-<điền: công cụ AI, bạn học, tài liệu đã dùng, và dùng cho phần nào. Ghi "Không" nếu không dùng.>
+Không
 
 # Nhánh phụ: AV
 
 - Họ tên: Nguyễn Văn Vinh
-- MSSV: 2A202603672 (cùng MSSV với nhánh Robot)
+- MSSV: 2A202603672
 - Repo: https://github.com/VINH1811/K5-L3-Track4-DAY25-NguyenVanVinh-2A202603672-ROBOT
 
 Lấy số đo từ `src/av/results.json` và `src/av/results/*.csv`. Commit lời giải dùng cho mọi lệnh: `1ff7a51` (`solution_sha = 96ef61d04990`), mỗi thí nghiệm chạy một lần. Mọi kết quả là mô phỏng trong AV-SIM. Trễ actuator là hàng đợi FIFO bọc ngoài simulator (`av_lab/delay.py`), không phải tính năng của AV-SIM gốc.
