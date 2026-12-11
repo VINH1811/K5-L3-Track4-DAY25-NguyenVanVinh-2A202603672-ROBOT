@@ -86,3 +86,100 @@ Eval (`l_d` đã chọn, 5 hành lang eval): thời gian TB 19,35 / 19,17 / 19,0
 ## Ghi nhận hỗ trợ
 
 <điền: công cụ AI, bạn học, tài liệu đã dùng, và dùng cho phần nào. Ghi "Không" nếu không dùng.>
+
+# Nhánh phụ: AV
+
+- Họ tên: Nguyễn Văn Vinh
+- MSSV: 2A202603672 (cùng MSSV với nhánh Robot)
+- Repo: https://github.com/VINH1811/K5-L3-Track4-DAY25-NguyenVanVinh-2A202603672-ROBOT
+
+Lấy số đo từ `src/av/results.json` và `src/av/results/*.csv`. Commit lời giải dùng cho mọi lệnh: `1ff7a51` (`solution_sha = 96ef61d04990`), mỗi thí nghiệm chạy một lần. Mọi kết quả là mô phỏng trong AV-SIM. Trễ actuator là hàng đợi FIFO bọc ngoài simulator (`av_lab/delay.py`), không phải tính năng của AV-SIM gốc.
+
+## 0. Dự đoán so với kết quả
+
+| TN | Dự đoán (chép từ `results.json`) | Kết quả đo | Đúng / sai | Vì sao |
+|---|---|---|---|---|
+| C | "Bán kính quay ở góc lái tối đa là L/tan(0,55) = 2,8/0,613 ≈ 4,57 m (độ cong 0,219 1/m), nhỏ hơn cung bo 3 m (độ cong 0,333 1/m) nên xe không bám đúng cung bo, nhưng pure pursuit có sẵn với l_d 1 m ở 1,5 m/s cắt nhẹ góc và vẫn qua được. Mình đoán cả 3 bãi đều có đường hợp lệ (không va chạm, tới đích) với làm phồng 2 ô vì khe chắn giữa bãi rộng 5 ô, độ cong lớn nhất khoảng 0,33 1/m (≤ 0,40) và độ dài đường 45-60 m; bám đường tới đích cả 3 bãi, không va chạm." (19:07:24) | 3/3 bãi hợp lệ, tới đích, không va chạm; độ cong lớn nhất 0,333–0,334 1/m; độ dài 32,0–33,7 m | Đúng, trừ độ dài | Độ cong đúng bằng 1/3 m của cung bo. Đường ngắn hơn mình đoán (32–34 m chứ không phải 45–60 m) vì sau khi bỏ điểm thừa, đường đi gần thẳng tới khe chắn rồi vào ô đỗ. |
+| A | "Khoảng nhìn trước của pure pursuit là max(4, 0,5 v) = 7,5 / 11,5 / 15 m ở 15 / 23 / 30 m/s, lớn hơn quãng đi trong thời gian trễ v·τ (ở 30 m/s, τ 0,3 s là 9 m) nên pure pursuit chịu trễ tốt: CTE rms chỉ tăng nhẹ và vẫn completed ở mọi tốc độ. Stanley đo sai số tại trục trước cách tâm 1,4 m, nhỏ hơn nhiều so với v·τ (4,5-9 m ở 0,15-0,3 s), nên nó sửa sai số đã cũ và dao động lớn dần: Stanley hỏng trước, ở 30 m/s với trễ 0,2-0,3 s (CTE rms và jerk_max_settled tăng mạnh, có thể off-road). Ở trễ 0, Stanley có CTE rms nhỏ hơn pure pursuit vì pure pursuit cắt cua." (19:07:34) | Stanley hỏng trước: `off_road` ở trễ 0,2 s khi 23 và 30 m/s, ở 0,3 s khi 15 m/s. Pure pursuit vẫn hoàn thành ở 0,2 s mọi tốc độ nhưng `off_road` ở 0,3 s cả 3 tốc độ. Ở trễ 0, pure pursuit có CTE rms 0,002–0,008 m, Stanley 0,057–0,099 m | Đúng một phần | Đúng: Stanley hỏng trước và hỏng ở 23–30 m/s với 0,2 s. Sai: pure pursuit **không** chịu được 0,3 s (hỏng ở cả 3 tốc độ), vì `l_d` tỉ lệ với `v` nên tỉ số `v·τ / l_d = τ / 0,5 s` không đổi theo tốc độ (mục 2). Sai: ở trễ 0, Stanley có CTE rms **lớn hơn** pure pursuit khoảng 12–30 lần. |
+| B | "Controller bám bằng Stanley nên ở trễ 0,1 s mọi cặp k_lat × k_soft đều hoàn thành, và CTE rms gần như bằng nhau vì phần lớn CTE đến từ lần đổi làn (d lệch tới 1,85 m so với tâm làn gần nhất trong 4,5 s); tune sẽ chọn k_lat lớn (2,5) với k_soft nhỏ vì sai số bám nhỏ hơn chút. Ở trễ 0,2 s, theo TN A Stanley ở 23 m/s đã mất ổn định (v·τ = 4,6 m lớn hơn chiều dài cơ sở 2,8 m), nên tham số chọn ở 0,1 s sẽ dao động: jerk_max_settled vượt 8 m/s³, có seed off_road; ở 0,3 s hầu hết seed hỏng. k_lat lớn làm tình trạng này tệ hơn vì độ lợi vòng cao hơn." (19:09:02) | Tuning: 9/9 cặp hoàn thành 4/4, CTE rms trung vị 0,242–0,265 m; chọn `k_lat` 2,5, `k_soft` 1,0. Eval: trễ 0 và 0,1 s 4/4, CTE rms 0,243 m; trễ 0,2 và 0,3 s 0/4, `off_road` ở tiến độ 0,079 và 0,057 | Đúng, trừ "có seed" | Đúng hết về tham số chọn và cơ chế. Chỉ sai mức độ: ở 0,2 s **cả 4** seed đều `off_road` rất sớm (sau khoảng 80 m), không phải "có seed". Ý "k_lat lớn làm tệ hơn" chưa kiểm được, vì eval chỉ chạy tham số đã chọn. |
+
+## 1. Động học và đỗ xe (TN C)
+
+- Bán kính quay tính tay ở `δ_max = 0,55 rad`, trục cơ sở 2,8 m: R = L / tan δ = 2,8 / tan(0,55) = 2,8 / 0,6131 = 4,57 m, tức độ cong 0,219 1/m.
+- So với bán kính fillet 3 m của `plan_parking` (độ cong 0,333 1/m) và giới hạn 0,40 1/m của bãi đỗ: cung bo 3 m đạt giới hạn kiểm đường (`curvature_ok`) nhưng gắt hơn mức xe quay được (0,219 1/m). Xe không đi đúng cung, mà cắt ra ngoài cung một chút: `max_cte` khi bám đường là 0,34–0,36 m. Lượt bám đường vẫn tới đích vì đường đi cách vật cản ít nhất một ô (làm phồng 2 ô và kiểm thân xe dịch ±0,3 m hai bên).
+
+| Seed | Hợp lệ | Độ cong lớn nhất (1/m) | Độ dài (m) | Tới đích |
+|---|---|---|---|---|
+| …9311 | có | 0,334 | 33,72 | có, 22,55 s, `max_cte` 0,342 m |
+| …7685 | có | 0,334 | 31,97 | có, 21,35 s, `max_cte` 0,353 m |
+| …9479 | có | 0,333 | 32,91 | có, 21,90 s, `max_cte` 0,358 m |
+
+Nhận xét: cả 3/3 bãi đều thành công ở lần làm phồng đầu tiên (2 ô). Độ cong lớn nhất 0,333–0,334 1/m đúng bằng cung bo 3 m, và lớn hơn độ cong xe quay được (0,219 1/m) khoảng 52 %. Nhưng ở 1,5 m/s với `l_d` 1 m, sai lệch bám đường chỉ khoảng 0,35 m, nhỏ hơn biên an toàn.
+
+## 2. Trễ actuator (TN A)
+
+Bảng `completed` / CTE rms (m), đường trống (seed quét trễ trong `delay_sweep.seed`; không có xe khác nên seed không ảnh hưởng).
+
+| Luật | Tốc độ (m/s) | τ = 0 s | τ = 0,1 s | τ = 0,2 s | τ = 0,3 s |
+|---|---|---|---|---|---|
+| pure pursuit | 15 | ok / 0,0017 | ok / 0,0013 | ok / 0,0014 | off_road / 0,366 |
+| pure pursuit | 23 | ok / 0,0047 | ok / 0,0018 | ok / 0,0025 | off_road / 0,479 |
+| pure pursuit | 30 | ok / 0,0080 | ok / 0,0028 | ok / 0,0042 | off_road / 0,478 |
+| Stanley | 15 | ok / 0,0575 | ok / 0,0574 | ok / 0,0576 | off_road / 0,391 |
+| Stanley | 23 | ok / 0,0831 | ok / 0,0831 | off_road / 0,324 | off_road / 0,326 |
+| Stanley | 30 | ok / 0,0987 | ok / 0,0987 | off_road / 0,328 | off_road / 0,330 |
+
+- **Luật hỏng trước:** Stanley, ở 23 m/s và 30 m/s với trễ 0,2 s (`completed = False`, `off_road` ở tiến độ 0,469 và 0,443; `jerk_max_settled` 476,7 và 680,1 m/s³). Ở cùng trễ 0,2 s, pure pursuit vẫn hoàn thành với CTE rms 0,0025 m (23 m/s) và 0,0042 m (30 m/s). Ở trễ 0,3 s cả hai luật đều hỏng ở cả 3 tốc độ.
+- **Cơ chế.**
+  - Quãng xe đi trong thời gian trễ: `v·τ` = 23 × 0,2 = 4,6 m; 30 × 0,2 = 6,0 m; 15 × 0,2 = 3,0 m; 15 × 0,3 = 4,5 m.
+  - Khoảng nhìn trước của pure pursuit: `l_d = max(4, 0,5 v)` = 7,5 / 11,5 / 15 m ở 15 / 23 / 30 m/s.
+  - Stanley đo sai số ở trục trước, cách tâm xe `L/2` = 1,4 m. Phần lệch hướng `e_ψ` được đưa thẳng vào góc lái với hệ số 1, nên vòng hướng có hằng số thời gian `L / v` = 2,8 / 23 = 0,12 s (0,19 s ở 15 m/s, 0,093 s ở 30 m/s). Khi trễ lớn hơn hằng số thời gian này, tức `v·τ > L` (4,6 m > 2,8 m ở 23 m/s, 0,2 s), lệnh sửa hướng đến muộn hơn lúc hướng đã đổi xong. Xe sửa quá đà và dao động lớn dần. Ở 15 m/s với 0,2 s thì `v·τ` = 3,0 m ≈ `L`: ở ngay ranh giới, nên còn hoàn thành nhưng `jerk_max_settled` tăng từ 1,1 lên 4,6 m/s³. Ở 0,3 s (4,5 m > 2,8 m) thì hỏng.
+  - Pure pursuit nhắm điểm cách `l_d` phía trước. Hằng số thời gian của nó cỡ `l_d / v` = 0,5 s ở mọi tốc độ ≥ 8 m/s, vì `l_d = 0,5 v`. Do đó tỉ số `v·τ / l_d = τ / 0,5 s` không phụ thuộc tốc độ: 0,4 ở 0,2 s (còn ổn định), 0,6 ở 0,3 s (mất ổn định, cùng với giới hạn tốc độ đổi góc lái 1,2 rad/s). Điều này giải thích vì sao pure pursuit hỏng đúng ở 0,3 s ở **cả ba** tốc độ.
+- **Độ êm:** so bằng `jerk_max_settled` chứ không bằng `jerk_max`. Lý do: khi có trễ, `n = τ/0,05` bước đầu hàng đợi còn rỗng, xe chạy với lệnh 0, rồi lệnh đầu tiên tới như một bước nhảy. Bước nhảy này làm `jerk_max` cả lượt khoảng 36–40 m/s³ với mọi luật, không phản ánh luật lái. Ví dụ ở 23 m/s, trễ 0,1 s: `jerk_max_settled` của pure pursuit 1,2 m/s³, Stanley 1,3 m/s³.
+
+## 3. Controller cao tốc (TN B)
+
+Mỗi lệnh `tune` và `eval` chạy đúng một lần (`runs.csv`), không chạy lại.
+
+- **Tham số chọn trên seed tuning ở trễ 0,1 s:** `k_lat` = 2,5, `k_soft` = 1,0. Lý do (theo `tune.csv`): cả 9 cặp đều hoàn thành 4/4, nên `choose` xếp theo CTE rms trung vị. Cặp (2,5; 1,0) nhỏ nhất với 0,242 m; cặp (0,8; 4,0) lớn nhất với 0,265 m. Chênh lệch chỉ 0,023 m, vì phần lớn CTE đến từ lần đổi làn chứ không từ sai số bám.
+- **Seed eval ở trễ 0** (trung vị 4 seed, `eval.quality.medians`):
+
+| Metric | Đo được | Ngưỡng | Đạt |
+|---|---|---|---|
+| Hoàn thành | 4/4 | 4/4 | có |
+| CTE rms (m) | 0,243 (0,2434) | ≤ 0,30 | có |
+| `jerk_max_settled` (m/s³) | 6,117 | ≤ 8 | có |
+| Gia tốc ngang lớn nhất (m/s²) | 1,067 | ≤ 3,0 | có |
+| Thời gian hoàn thành (s) | 51,525 | | |
+
+- **Hành vi:** ngay đầu lượt, controller đổi sang làn phải vì làn đó trống (luật "về làn phải khi trống"). Một lần đổi làn 3,7 m trong 4,5 s đóng góp phần lớn CTE rms (0,243 m). Trên làn phải, `speed_command` của scaffold không cho vượt xe chậm ở làn bên trái (xe cắt làn 17,5 m/s, rồi xe tải đứng yên). Vì vậy xe giảm tốc khi đi ngang hai xe này: thời gian 51,5 s thay vì khoảng 43 s nếu giữ 23 m/s, và khoảng cách nhỏ nhất 1,50 m (đi song song). Seed eval …6037 là ngoại lệ: CTE rms 0,480 m, 70,75 s, khoảng cách nhỏ nhất 1,20 m. Mình đoán lượt này có thêm lần đổi làn (chưa kiểm bằng log). Trung vị 4 seed vẫn đạt ngưỡng.
+- **Ở trễ 0,1 / 0,2 / 0,3 s:**
+  - 0,1 s: 4/4 hoàn thành, CTE rms trung vị 0,243 m, `jerk_max_settled` 6,2 m/s³.
+  - 0,2 s: 0/4, cả 4 seed `off_road` ở tiến độ 0,079 (khoảng 80 m), CTE rms 1,028 m.
+  - 0,3 s: 0/4, `off_road` ở tiến độ 0,057, CTE rms 1,004 m.
+
+  Vì sao: controller bám bằng Stanley trên `d` đã lập kế hoạch, với `k_lat` 2,5 lớn hơn mặc định 1,2 của TN A. Theo mục 2, Stanley mất ổn định khi `v·τ > L`: 20–23 m/s × 0,2 s = 4–4,6 m > 2,8 m. Xe hỏng rất sớm vì lần đổi làn đầu tiên tạo sai số hướng lớn ngay lúc trễ đang làm vòng hướng dao động. Tham số tốt nhất ở 0,1 s không còn dùng được ở 0,2 s, vì `tune` chỉ thấy vùng ổn định (0,1 s < `L/v` ≈ 0,12–0,14 s).
+
+## 4. Giới hạn
+
+1. **Chỉ là mô phỏng.** Xe đạp động học không trượt lốp, trạng thái ego biết chính xác, trễ là hàng đợi FIFO thuần (`delay.py`) không có động học của mô-tơ lái. Trên xe thật, trễ thường kèm lọc thông thấp và nhiễu, nên ranh giới `v·τ ≈ L` của Stanley chỉ là bậc độ lớn.
+2. **Một seed đường cho TN A.** Không có xe khác nên mọi tốc độ chạy trên cùng một đường cao tốc (cùng các đoạn cong). Lưới trễ thô (0 / 0,1 / 0,2 / 0,3 s): ranh giới thật của Stanley ở 23 m/s nằm đâu đó giữa 0,1 và 0,2 s mà chưa đo được.
+3. **Controller phụ thuộc chiến lược làn.** Chất lượng ở trễ 0 (CTE rms 0,243 m) gần như do một lần đổi làn quyết định. Với `t_lc` 4,5 s cố định, mỗi lần đổi làn thêm khoảng 0,24 m vào CTE rms trên một lượt 50 s. Lượt có nhiều lần đổi làn sẽ vượt ngưỡng 0,30 m (seed …6037 có CTE rms 0,480 m), nên kết luận "đạt ngưỡng" chỉ đúng khi số lần đổi làn ít.
+
+Thảo luận diffusion planner: planner học từ dữ liệu vẫn trả về một quỹ đạo, và vẫn phải có controller (Stanley, pure pursuit hay MPC) bám nó qua cùng actuator có trễ. Vì vậy kết luận TN A không đổi: ranh giới ổn định do `v·τ` so với `L` (Stanley) hay `l_d` (pure pursuit) quyết định, không do planner. Một planner tốt hơn chỉ giảm sai số đầu vào (ít đổi làn gắt hơn), không làm vòng điều khiển ổn định hơn khi trễ 0,2 s. Muốn chịu trễ thì phải bù trễ trong controller, như MPC có bù trễ ở mục 5.
+
+## 5. Bonus
+
+Bonus trong nhánh phụ không được tính điểm; ghi lại để đối chiếu.
+
+- **MPC** (cùng đường trống, cùng tốc độ và trễ với mục 2): không bù trễ, MPC hoàn thành ở 0 và 0,1 s (CTE rms 0,011–0,016 m) nhưng `off_road` ở 0,2 và 0,3 s, giống Stanley ở 23–30 m/s. Có bù trễ (`comp_delay = τ`), MPC hoàn thành **mọi** mức trễ ở cả 3 tốc độ, với CTE rms 0,014–0,030 m và `jerk_max_settled` 4,8–12,0 m/s³. Ví dụ ở 30 m/s, trễ 0,3 s: MPC có bù 0,0295 m, trong khi pure pursuit và Stanley đều `off_road`.
+- **Safety filter** (eval, cùng tham số): ở trễ 0 / 0,1 / 0,2 / 0,3 s hoàn thành 4/4 ở mọi mức. Không có filter thì chỉ 4/4 / 4/4 / 0/4 / 0/4. CTE rms trung vị 0,243 / 0,243 / 0,261 / 0,414 m. Cái giá phải trả là độ êm: `jerk_max_settled` trung vị khoảng 69 m/s³ (so với 6,1 m/s³ khi không có filter ở trễ 0), do các lần phanh TTC đổi gia tốc đột ngột (0–5 bước phanh mỗi lượt, theo `filter_brake_steps`). Gia tốc ngang lớn nhất tăng lên 3,2–3,3 m/s² ở trễ 0,2–0,3 s, vì filter kẹp góc lái ở 676–871 bước.
+- **Mức thử thách:** không chạy, vì chưa có mã eval của Key Coach.
+
+## So sánh hai nhánh: sai số bám đường theo điều kiện chạy
+
+Điều kiện: Robot dùng TN B, `v_ref` 0,6 m/s, bám tâm hành lang, seed tuning, `W` = 1,0 m. AV dùng TN A, đường trống, 23 m/s.
+
+- **Robot (khoảng nhìn trước và bề rộng):** CTE rms trung vị tăng **liên tục** theo `l_d`: 0,013 m (`l_d` 0,2 m), 0,050 m (0,6 m), 0,080 m (0,8 m), 0,105 m (1,0 m). Đây là sai số cắt góc tỉ lệ với `l_d`. Robot va chạm khi phần cắt góc vượt phần trống `W/2 − R`, nên ranh giới là `l_d ≲ W − 0,2 m` (`W` = 1,0 m: 5/5 tới `l_d` 0,8 m, còn 2/5 ở 1,0 m).
+- **AV (trễ):** CTE rms gần như **không đổi** cho tới một ngưỡng rồi sụp. Pure pursuit: 0,0047 / 0,0018 / 0,0025 m ở 0 / 0,1 / 0,2 s, rồi `off_road` ở 0,3 s (0,479 m). Stanley: 0,0831 m ở 0 và 0,1 s, rồi `off_road` ở 0,2 s (0,324 m).
+- **Kết luận:** ở Robot, CTE là sai số hình học tăng dần theo một tham số của controller (`l_d`), và hỏng khi nó vượt một khoảng không gian (`W`). Ở AV, CTE là hệ quả của độ ổn định vòng kín: trễ gần như không làm tăng CTE cho tới khi `v·τ` vượt một độ dài đặc trưng của luật lái (`L` = 2,8 m với Stanley, khoảng 0,6·`l_d` với pure pursuit), sau đó dao động lớn dần và xe ra khỏi đường. Cả hai trường hợp đều cho thấy một độ dài của luật lái (`l_d` ở Robot, `L` hoặc `l_d` ở AV) so với một độ dài của điều kiện chạy (`W` ở Robot, `v·τ` ở AV) quyết định ranh giới thành công.
